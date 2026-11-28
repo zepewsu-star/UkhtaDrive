@@ -3,15 +3,19 @@ android {
     namespace 'ru.parma.invest.client'
     compileSdk 35
     defaultConfig {
-        applicationId 'ru.parma.invest.client'
+        applicationId 'ru.parma.invest.client.rc'
         minSdk 24
         targetSdk 35
-        versionCode 13
-        versionName '0.10.0'
+        versionCode 14
+        versionName '0.10.1-rc1'
     }
     buildTypes { release { minifyEnabled false } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation 'com.google.firebase:firebase-messaging:26.0.2'
 }
