@@ -1,0 +1,1 @@
+read-only external reachability check; no secrets
