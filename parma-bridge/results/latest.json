@@ -1,0 +1,6 @@
+{
+  "schema": "parma-bridge-transport-v1",
+  "status": "endpoint_unavailable_or_not_installed",
+  "curl_exit": 0,
+  "http_status": "404"
+}
