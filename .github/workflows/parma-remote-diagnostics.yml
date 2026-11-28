@@ -1,33 +1,34 @@
 name: PARMA INVEST remote diagnostics
 on:
   push:
-    branches:
-      - parma-diagnostics-bridge
-    paths:
-      - 'parma-bridge/requests/**'
-  workflow_dispatch:
+    branches: [parma-diagnostics-bridge]
+    paths: ['parma-bridge/requests/**']
 permissions:
-  contents: read
+  contents: write
 jobs:
   remote-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
-      - name: Check PARMA INVEST from GitHub runner
+      - uses: actions/checkout@v4
+        with:
+          ref: parma-diagnostics-bridge
+      - name: Query sanitized PARMA diagnostic and save result
         shell: bash
         run: |
           set +e
-          echo '=== PARMA_BRIDGE_BEGIN ==='
-          curl -sS --max-time 20 --connect-timeout 10 --retry 0 \
-            -o /tmp/parma-response.json \
-            -w 'HTTP_CODE=%{http_code}\nREMOTE_IP=%{remote_ip}\n' \
-            'https://invest.snt-parma.ru/panel/bridge_health_v79.php'
-          code=$?
-          echo "CURL_EXIT=$code"
-          if [ -s /tmp/parma-response.json ]; then
-            echo '=== PARMA_STATUS_JSON ==='
-            head -c 12000 /tmp/parma-response.json
-            echo
+          HTTP=$(curl --silent --show-error --location --max-time 20 --connect-timeout 10 --retry 0 --output /tmp/parma-health.json --write-out '%{http_code}' 'https://invest.snt-parma.ru/panel/bridge_health_v79.php')
+          RC=$?
+          mkdir -p parma-bridge/results
+          if [ "$RC" -eq 0 ] && [ "$HTTP" = "200" ] && jq -e '.schema == "parma-bridge-v79"' /tmp/parma-health.json >/dev/null 2>&1; then
+            jq -c '{schema,generated_at_utc,deployment,cron,research,modules,issues,safety}' /tmp/parma-health.json > parma-bridge/results/latest.json
+          else
+            jq -n --argjson rc "$RC" --arg http "$HTTP" \
+              '{schema:"parma-bridge-transport-v1", status:"endpoint_unavailable_or_not_installed", curl_exit:$rc, http_status:$http}' > parma-bridge/results/latest.json
           fi
-          echo '=== PARMA_BRIDGE_END ==='
-          exit 0
+          git config user.name 'parma-diagnostic-relay[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add parma-bridge/results/latest.json
+          git commit -m 'Record PARMA health relay result' || exit 0
+          git pull --rebase origin parma-diagnostics-bridge
+          git push origin HEAD:parma-diagnostics-bridge
