@@ -1,0 +1,1 @@
+Run read-only v7.9 endpoint validation after user installed it on FTP. No secrets.
