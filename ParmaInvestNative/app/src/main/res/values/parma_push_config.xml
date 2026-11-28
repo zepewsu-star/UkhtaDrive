@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Public Firebase client configuration only. Keep empty until FCM provisioned. -->
-    <string name="parma_fcm_app_id" translatable="false"></string>
-    <string name="parma_fcm_api_key" translatable="false"></string>
-    <string name="parma_fcm_project_id" translatable="false"></string>
-    <string name="parma_fcm_sender_id" translatable="false"></string>
+    <!-- Public Firebase Android client identifiers from google-services.json. -->
+    <!-- Do not place Firebase service account or OAuth credentials here. -->
+    <string name="parma_fcm_app_id" translatable="false">1:515116611405:android:9491f6e2bd2345c722e904</string>
+    <string name="parma_fcm_api_key" translatable="false">AIzaSyBKTGPB3wu3daWyYr9lT_fGqpowlc5uRH0</string>
+    <string name="parma_fcm_project_id" translatable="false">parma-invest</string>
+    <string name="parma_fcm_sender_id" translatable="false">515116611405</string>
 </resources>
