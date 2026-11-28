@@ -1,0 +1,33 @@
+name: PARMA INVEST remote diagnostics
+on:
+  push:
+    branches:
+      - parma-diagnostics-bridge
+    paths:
+      - 'parma-bridge/requests/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  remote-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check PARMA INVEST from GitHub runner
+        shell: bash
+        run: |
+          set +e
+          echo '=== PARMA_BRIDGE_BEGIN ==='
+          curl -sS --max-time 20 --connect-timeout 10 --retry 0 \
+            -o /tmp/parma-response.json \
+            -w 'HTTP_CODE=%{http_code}\nREMOTE_IP=%{remote_ip}\n' \
+            'https://invest.snt-parma.ru/panel/bridge_health_v79.php'
+          code=$?
+          echo "CURL_EXIT=$code"
+          if [ -s /tmp/parma-response.json ]; then
+            echo '=== PARMA_STATUS_JSON ==='
+            head -c 12000 /tmp/parma-response.json
+            echo
+          fi
+          echo '=== PARMA_BRIDGE_END ==='
+          exit 0
