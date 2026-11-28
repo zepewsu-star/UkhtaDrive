@@ -657,6 +657,52 @@ public class MainActivity extends Activity {
         String fcmState = !ParmaPushApplication.isConfigured(this) ? "FCM не настроен" :
             (ParmaMessagingService.hasToken(this) ? "FCM-токен получен" : "Ожидаем FCM-токен");
         add(content, text(fcmState + " · Тест не является инвестиционным сигналом.", 12, MUTED, false), 10);
+        if (ParmaPushApplication.isConfigured(this)) {
+            Button copyFcm=button("Получить и скопировать токен FCM", false);
+            copyFcm.setOnClickListener(v -> {
+                copyFcm.setEnabled(false);
+                copyFcm.setText("Запрашиваю токен у Google…");
+                try {
+                    com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+                        .addOnCompleteListener(task -> {
+                            copyFcm.setEnabled(true);
+                            copyFcm.setText("Получить и скопировать токен FCM");
+                            if (!task.isSuccessful() || task.getResult() == null
+                                 || task.getResult().trim().isEmpty()) {
+                                new AlertDialog.Builder(this).setTitle("FCM недоступен")
+                                    .setMessage("Google не вернул токен. Проверь интернет и Google Play Services.")
+                                    .setPositiveButton("ОК", null).show();
+                                return;
+                            }
+                            String token = task.getResult();
+                            ParmaMessagingService.saveToken(this, token);
+                            android.content.ClipboardManager clipboard =
+                                (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                            if (clipboard != null) {
+                                android.content.ClipData clip=android.content.ClipData.newPlainText("FCM token", token);
+                                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                                    android.os.PersistableBundle extras=new android.os.PersistableBundle();
+                                    extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);
+                                    clip.getDescription().setExtras(extras);
+                                }
+                                clipboard.setPrimaryClip(clip);
+                            }
+                            new AlertDialog.Builder(this)
+                                .setTitle("FCM-токен получен")
+                                .setMessage("Токен скопирован. Его нужно вставить в поле Test on device в Firebase Console. Не публикуй токен открыто.")
+                                .setPositiveButton("ОК", null).show();
+                        });
+                } catch (Exception ex) {
+                    copyFcm.setEnabled(true);
+                    copyFcm.setText("Получить и скопировать токен FCM");
+                    new AlertDialog.Builder(this).setTitle("Ошибка FCM")
+                        .setMessage("Сервис FCM пока недоступен: " + ex.getClass().getSimpleName())
+                        .setPositiveButton("ОК", null).show();
+                }
+            });
+            add(content,copyFcm,8);
+            add(content,text("Токен нужен только для тестового сообщения в Firebase Console. Передавать его в чат не требуется.",12,MUTED,false),10);
+        }
     }
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
