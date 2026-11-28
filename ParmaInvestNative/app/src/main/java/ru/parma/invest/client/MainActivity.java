@@ -60,6 +60,84 @@ public class MainActivity extends Activity {
     private boolean unlockOnResume=false;
     private boolean biometricDialogOpen=false;
     private String passwordForBiometricSetup=null;
+    private boolean pushBusy=false;
+    private static final String RC_PUSH_ENABLED="parma_rc_push_enabled";
+    private static final String RC_PUSH_DEVICE="parma_rc_push_device_id";
+    private boolean rcPushEnabled() {
+        return getPreferences(MODE_PRIVATE).getBoolean(RC_PUSH_ENABLED,false);
+    }
+    private String rcPushDeviceId() {
+        android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+        String id=prefs.getString(RC_PUSH_DEVICE,"");
+        if(id.matches("[0-9a-f]{32}")) return id;
+        id=java.util.UUID.randomUUID().toString().replace("-","");
+        prefs.edit().putString(RC_PUSH_DEVICE,id).apply();
+        return id;
+    }
+    /** Opt-in by a deliberate tap; sync after login using the authenticated panel session. */
+    private void rcRegisterPush(boolean enable,boolean interactive) {
+        if(pushBusy)return;
+        pushBusy=true;
+        if(enable && !ParmaPushApplication.isConfigured(this)) {
+            pushBusy=false;
+            if(interactive) new AlertDialog.Builder(this).setMessage("Firebase не настроен.")
+                .setPositiveButton("ОК",null).show();
+            return;
+        }
+        if(enable) {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+                .addOnCompleteListener(task -> {
+                    if(!task.isSuccessful()||task.getResult()==null||task.getResult().trim().isEmpty()) {
+                        pushBusy=false;
+                        if(interactive) new AlertDialog.Builder(this)
+                            .setTitle("Нет FCM-токена")
+                            .setMessage("Проверь Google Play Services и интернет.")
+                            .setPositiveButton("ОК",null).show();
+                        return;
+                    }
+                    ParmaMessagingService.saveToken(this,task.getResult());
+                    rcSendRegistration(true,task.getResult(),interactive);
+                });
+        } else rcSendRegistration(false,"",interactive);
+    }
+    private void rcSendRegistration(boolean enable,String token,boolean interactive) {
+        new Thread(()->{
+            String error=null;
+            try {
+                JSONObject bootstrap=new JSONObject(request("GET","fcm_device_rc.php",null));
+                if(!bootstrap.optBoolean("ok"))throw new Exception("Не авторизован на сервере.");
+                String csrf=bootstrap.optString("csrf","");
+                if(csrf.length()<20)throw new Exception("Нет CSRF-токена.");
+                String data="csrf="+URLEncoder.encode(csrf,"UTF-8")
+                    +"&action="+(enable?"register":"unregister")
+                    +"&device_id="+URLEncoder.encode(rcPushDeviceId(),"UTF-8");
+                if(enable)data+="&device_token="+URLEncoder.encode(token,"UTF-8");
+                JSONObject receipt=new JSONObject(request("POST","fcm_device_rc.php",data));
+                if(!receipt.optBoolean("ok")||
+                    (enable&&!receipt.optBoolean("registered")))
+                    throw new Exception("Сервер не подтвердил регистрацию.");
+            } catch(Exception ex) {
+                error=ex.getMessage();
+            }
+            final String failure=error;
+            runOnUiThread(()->{
+                pushBusy=false;
+                if(failure==null) {
+                    getPreferences(MODE_PRIVATE).edit()
+                        .putBoolean(RC_PUSH_ENABLED,enable).apply();
+                    if("system".equals(activeTab) && dashboardVisible)setTab("system");
+                }
+                if(interactive)new AlertDialog.Builder(this)
+                    .setTitle(failure==null?"PARMA INVEST — готово":"PARMA INVEST — ошибка")
+                    .setMessage(failure==null?
+                        (enable?"Телефон зарегистрирован на Hostia. Автоматические технические PUSH включены.":
+                            "Телефон отключён от автоматических PUSH.") :
+                        "Не удалось связать телефон с сервером. "+failure)
+                    .setPositiveButton("ОК",null).show();
+            });
+        }).start();
+    }
+
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -200,6 +278,7 @@ public class MainActivity extends Activity {
                     loading=false;
                     passwordForBiometricSetup=fromBiometric?null:pass;
                     dashboard();
+                    if(rcPushEnabled())rcRegisterPush(true,false);
                     // Предложение появляется один раз; в «Системе» можно включить позже.
                     if(!fromBiometric && !BiometricVault.isEnabled(this)
                          && BiometricVault.isSupported(this)
@@ -651,6 +730,25 @@ public class MainActivity extends Activity {
             add(content,text("Для входа по отпечатку нужен Android 11+ и надёжный отпечаток в настройках телефона.",12,MUTED,false),12);
         }
         add(content,text("Приложение не управляет Cron, не загружает котировки и не совершает сделки.",12,MUTED,false),10);
+        card("Технические PUSH с Hostia",
+            rcPushEnabled()?"Включены":"Выключены",
+            "Только состояние Управляющего и ошибки Cron. Не торговые сигналы.");
+        Button autoPush=button(rcPushEnabled()?
+            "Отключить автоматические PUSH":"Включить автоматические PUSH",!rcPushEnabled());
+        autoPush.setOnClickListener(v->{
+            boolean enable=!rcPushEnabled();
+            if(enable)new AlertDialog.Builder(this)
+                .setTitle("Автоматические уведомления")
+                .setMessage("Разрешить Hostia отправлять на этот телефон только технические уведомления? Торговые рекомендации не отправляются.")
+                .setPositiveButton("Включить",(d,w)->rcRegisterPush(true,true))
+                .setNegativeButton("Отмена",null).show();
+            else new AlertDialog.Builder(this)
+                .setTitle("Отключить технические PUSH?")
+                .setMessage("Телефон будет удалён из списка получателей на сервере.")
+                .setPositiveButton("Отключить",(d,w)->rcRegisterPush(false,true))
+                .setNegativeButton("Отмена",null).show();
+        });
+        add(content,autoPush,12);
         Button localNotification = button("Проверить уведомление Android", false);
         localNotification.setOnClickListener(v -> ParmaNotifications.requestLocalTest(this));
         add(content, localNotification, 8);
