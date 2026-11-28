@@ -1,0 +1,1 @@
+run bridge reachability and record sanitized result
