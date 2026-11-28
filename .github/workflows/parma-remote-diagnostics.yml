@@ -21,10 +21,10 @@ jobs:
           RC=$?
           mkdir -p parma-bridge/results
           if [ "$RC" -eq 0 ] && [ "$HTTP" = "200" ] && jq -e '.schema == "parma-bridge-v79"' /tmp/parma-health.json >/dev/null 2>&1; then
-            jq -c '{schema,generated_at_utc,deployment,cron,research,modules,issues,safety}' /tmp/parma-health.json > parma-bridge/results/latest.json
+            jq -c --arg request_sha "$GITHUB_SHA" --arg checked_at "$(date -u +%FT%TZ)" '{schema,generated_at_utc,deployment,cron,research,modules,issues,safety,bridge:{request_sha:$request_sha,checked_at_utc:$checked_at}}' /tmp/parma-health.json > parma-bridge/results/latest.json
           else
-            jq -n --argjson rc "$RC" --arg http "$HTTP" \
-              '{schema:"parma-bridge-transport-v1", status:"endpoint_unavailable_or_not_installed", curl_exit:$rc, http_status:$http}' > parma-bridge/results/latest.json
+            jq -n --argjson rc "$RC" --arg http "$HTTP" --arg request_sha "$GITHUB_SHA" --arg checked_at "$(date -u +%FT%TZ)" \
+              '{schema:"parma-bridge-transport-v1", status:"endpoint_unavailable_or_not_installed", curl_exit:$rc, http_status:$http, bridge:{request_sha:$request_sha,checked_at_utc:$checked_at}}' > parma-bridge/results/latest.json
           fi
           git config user.name 'parma-diagnostic-relay[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
