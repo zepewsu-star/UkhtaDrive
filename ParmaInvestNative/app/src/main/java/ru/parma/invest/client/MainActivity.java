@@ -651,7 +651,18 @@ public class MainActivity extends Activity {
             add(content,text("Для входа по отпечатку нужен Android 11+ и надёжный отпечаток в настройках телефона.",12,MUTED,false),12);
         }
         add(content,text("Приложение не управляет Cron, не загружает котировки и не совершает сделки.",12,MUTED,false),10);
+        Button localNotification = button("Проверить уведомление Android", false);
+        localNotification.setOnClickListener(v -> ParmaNotifications.requestLocalTest(this));
+        add(content, localNotification, 8);
+        String fcmState = !ParmaPushApplication.isConfigured(this) ? "FCM не настроен" :
+            (ParmaMessagingService.hasToken(this) ? "FCM-токен получен" : "Ожидаем FCM-токен");
+        add(content, text(fcmState + " · Тест не является инвестиционным сигналом.", 12, MUTED, false), 10);
     }
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        ParmaNotifications.onPermissionResult(this, requestCode, grantResults);
+    }
+
     private void refresh() {
         if(loading)return;
         loading=true;notice.setText("Обновляем данные сервера…");
