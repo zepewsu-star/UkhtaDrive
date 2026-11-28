@@ -2,5 +2,9 @@
   "schema": "parma-bridge-transport-v1",
   "status": "endpoint_unavailable_or_not_installed",
   "curl_exit": 0,
-  "http_status": "404"
+  "http_status": "404",
+  "bridge": {
+    "request_sha": "94fd38dd9411e119e288cdc099c316fab72f69a9",
+    "checked_at_utc": "2026-11-28T11:00:30Z"
+  }
 }
