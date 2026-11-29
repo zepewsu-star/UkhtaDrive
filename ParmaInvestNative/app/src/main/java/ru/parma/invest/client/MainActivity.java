@@ -63,6 +63,38 @@ public class MainActivity extends Activity {
     private boolean pushBusy=false;
     private static final String RC_PUSH_ENABLED="parma_rc_push_enabled";
     private static final String RC_PUSH_DEVICE="parma_rc_push_device_id";
+    private static final String RECEIPT_PREFS="parma_rc_fcm";
+    private boolean receiptSending=false;
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener receiptListener=
+        (prefs,key)->{ if("receipt_nonce".equals(key)) runOnUiThread(this::sendPendingReceipt); };
+
+    private JSONObject receiptRequest(String action,String nonce) throws Exception {
+        JSONObject boot=new JSONObject(request("GET","fcm_device_rc.php",null));
+        String csrf=boot.getString("csrf");
+        String body="csrf="+URLEncoder.encode(csrf,"UTF-8")+"&action="+action+"&device_id="+rcPushDeviceId();
+        if(!nonce.isEmpty()) body+="&challenge="+URLEncoder.encode(nonce,"UTF-8");
+        return new JSONObject(request("POST","fcm_device_rc.php",body));
+    }
+    private void sendPendingReceipt() {
+        android.content.SharedPreferences prefs=getSharedPreferences(RECEIPT_PREFS,MODE_PRIVATE);
+        String nonce=prefs.getString("receipt_nonce","");
+        if(receiptSending || !dashboardVisible || !rcPushEnabled() || !nonce.matches("[0-9a-f]{64}")) return;
+        if(System.currentTimeMillis()-prefs.getLong("received_ms",0)>600000L) return;
+        receiptSending=true;
+        new Thread(()->{
+            boolean accepted=false;
+            try { accepted=receiptRequest("receipt_ack",nonce).optBoolean("ok"); }
+            catch(Exception ignored) { /* Retry after login or resume. */ }
+            final boolean done=accepted;
+            runOnUiThread(()->{
+                receiptSending=false;
+                if(nonce.equals(prefs.getString("receipt_nonce",""))) {
+                    if(done) prefs.edit().remove("receipt_nonce").remove("received_ms").apply();
+                } else sendPendingReceipt();
+            });
+        }).start();
+    }
+
     private boolean rcPushEnabled() {
         return getPreferences(MODE_PRIVATE).getBoolean(RC_PUSH_ENABLED,false);
     }
@@ -159,10 +191,13 @@ public class MainActivity extends Activity {
             unlockOnResume=true;
             dashboardVisible=false;
         }
+        getSharedPreferences(RECEIPT_PREFS,MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(receiptListener);
         super.onStop();
     }
     @Override protected void onStart() {
         super.onStart();
+        getSharedPreferences(RECEIPT_PREFS,MODE_PRIVATE).registerOnSharedPreferenceChangeListener(receiptListener);
+        sendPendingReceipt();
         if (unlockOnResume) {
             unlockOnResume=false;
             showLogin(null);
@@ -278,7 +313,7 @@ public class MainActivity extends Activity {
                     loading=false;
                     passwordForBiometricSetup=fromBiometric?null:pass;
                     dashboard();
-                    if(rcPushEnabled())rcRegisterPush(true,false);
+                    if(rcPushEnabled()) { rcRegisterPush(true,false); sendPendingReceipt(); }
                     // Предложение появляется один раз; в «Системе» можно включить позже.
                     if(!fromBiometric && !BiometricVault.isEnabled(this)
                          && BiometricVault.isSupported(this)
@@ -749,6 +784,26 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Отмена",null).show();
         });
         add(content,autoPush,12);
+        if(rcPushEnabled()) {
+            Button testReceipt=button("Проверить доставку PUSH",false);
+            testReceipt.setOnClickListener(v->{
+                testReceipt.setEnabled(false);
+                new Thread(()->{
+                    String message;
+                    try {
+                        String status=receiptRequest("receipt_test","").optString("status");
+                        message="sent".equals(status)?"Тест отправлен. Оставь приложение открытым до получения PUSH.":
+                            "cooldown".equals(status)?"Повторная отправка доступна через 10 минут.":"Телефон не зарегистрирован.";
+                    } catch(Exception error) { message="Не удалось отправить тест."; }
+                    final String result=message;
+                    runOnUiThread(()->{
+                        testReceipt.setEnabled(true);
+                        android.widget.Toast.makeText(this,result,android.widget.Toast.LENGTH_LONG).show();
+                    });
+                }).start();
+            });
+            add(content,testReceipt,8);
+        }
         Button localNotification = button("Проверить уведомление Android", false);
         localNotification.setOnClickListener(v -> ParmaNotifications.requestLocalTest(this));
         add(content, localNotification, 8);

@@ -30,6 +30,14 @@ public final class ParmaMessagingService extends FirebaseMessagingService {
 
     @Override public void onMessageReceived(RemoteMessage remoteMessage) {
         Map<String,String> data = remoteMessage.getData();
+        if ("rc_receipt_test".equals(data.get("kind"))) {
+            String nonce=data.get("challenge");
+            if (nonce==null || !nonce.matches("[0-9a-f]{64}")) return;
+            getSharedPreferences(PREFS,MODE_PRIVATE).edit()
+                .putLong("received_ms",System.currentTimeMillis()).putString("receipt_nonce",nonce).apply();
+            ParmaNotifications.post(this,"PARMA INVEST — диагностика","Тестовое сообщение доставлено на телефон.");
+            return;
+        }
         boolean diagnosticData = "rc_diagnostic".equals(data.get("kind"));
         // Firebase Console sends a notification payload for a test message.
         // Only show a generic receipt: no external message content is trusted as advice.
