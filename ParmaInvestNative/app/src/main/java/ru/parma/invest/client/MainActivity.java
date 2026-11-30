@@ -487,8 +487,8 @@ public class MainActivity extends Activity {
     }
     private void setTab(String key) {
         activeTab=key;tabs.removeAllViews();
-        String[] labels={"Обзор","Сигналы","Аналитика","Система"};
-        String[] keys={"home","radar","analyst","system"};
+        String[] labels={"Обзор","Сигналы","Аналитика","Капитал","Система"};
+        String[] keys={"home","radar","analyst","capital","system"};
         for(int i=0;i<keys.length;i++) {
             final String next=keys[i];
             Button b=button(labels[i],key.equals(next));
@@ -502,6 +502,7 @@ public class MainActivity extends Activity {
         if("home".equals(key)) showHome();
         else if("radar".equals(key)) showRadar();
         else if("analyst".equals(key)) showAnalyst();
+        else if("capital".equals(key)) showCapital();
         else showSystem();
     }
     private void title(String a,String b) {
@@ -522,6 +523,109 @@ public class MainActivity extends Activity {
         String value=o.optString(k,"—");return value.length()==0?"—":value;
     }
     private String money(String value) { return "—".equals(value)?value:value+" ₽"; }
+
+    // RC60: authenticated journal; no local portfolio persistence or automated trading.
+    private int capitalGeneration=0;
+    private static final String[] CAPITAL_TYPES={"deposit","withdrawal","buy","sell","coupon","dividend","interest","principal","redemption","fee","tax"};
+    private static final String[] CAPITAL_LABELS={"Пополнение","Вывод","Покупка","Продажа","Купон","Дивиденд","Проценты","Частичное погашение","Погашение","Комиссия","Налог"};
+    private String capitalRub(JSONObject j,String key) {
+        if(j==null || j.isNull(key))return "—";
+        return java.math.BigDecimal.valueOf(j.optLong(key),2).toPlainString().replace('.',',')+" ₽";
+    }
+    private long capitalKop(EditText field) {
+        String s=field.getText().toString().trim().replace(',','.');
+        if(!s.matches("[0-9]{1,12}(\\.[0-9]{1,2})?"))throw new IllegalArgumentException("Введите сумму в рублях, не более двух знаков после запятой.");
+        return new java.math.BigDecimal(s).movePointRight(2).longValueExact();
+    }
+    private EditText capitalField(LinearLayout box,String label,String initial,int input) {
+        add(box,text(label,13,MUTED,false),3);
+        EditText e=new EditText(this);e.setTextColor(WHITE);e.setSingleLine(true);e.setInputType(input);e.setText(initial);
+        add(box,e,9);return e;
+    }
+    private void showCapital() {
+        title("Капитал","Единый журнал на Hostia. Только фактические операции; рыночная оценка не подтверждена.");
+        add(content,text("Загрузка авторизованного журнала…",14,MUTED,false),10);
+        final int generation=++capitalGeneration;
+        new Thread(()->{
+            JSONObject response=null;
+            try {response=new JSONObject(request("GET","capital_sync_rc60.php",null));}catch(Exception ignored){}
+            final JSONObject r=response;
+            runOnUiThread(()->{
+                if(!dashboardVisible||!"capital".equals(activeTab)||generation!=capitalGeneration||isFinishing())return;
+                content.removeAllViews();
+                title("Капитал","Журнал операций. Это учёт, не торговая рекомендация.");
+                if(r==null||!r.optBoolean("ok")||r.optString("csrf").length()<20){
+                    card("Журнал недоступен","","Проверь установку RC60 и авторизацию. Данные не изменены.");
+                    Button refresh=button("Повторить",true);refresh.setOnClickListener(v->setTab("capital"));add(content,refresh,10);return;
+                }
+                JSONObject a=r.optJSONObject("analysis");
+                if(a==null){card("Нет подтверждённых данных","","");return;}
+                card("Остаток по журналу",capitalRub(a,"cash_kop"),"Свободно сверх резерва: "+capitalRub(a,"free_cash_kop")+" · Резерв: "+capitalRub(a,"reserve_kop"));
+                JSONObject income=a.optJSONObject("net_income_kop");
+                card("Полученные доходы",capitalRub(income,"coupon"),"Купоны · Дивиденды: "+capitalRub(income,"dividend"));
+                JSONObject positions=a.optJSONObject("positions");
+                if(positions!=null)for(java.util.Iterator<String> it=positions.keys();it.hasNext();){String symbol=it.next();JSONObject x=positions.optJSONObject(symbol);if(x!=null)card(symbol,x.optInt("quantity")+" шт.","Текущая стоимость не подтверждена");}
+                add(content,text("Введите полную историю от нулевого остатка в хронологическом порядке. Пока журнал неполный, остаток не равен реальному портфелю. Сведения хранятся на сервере, не в приложении.",13,MUTED,false),10);
+                Button addEvent=button("Записать операцию",true);addEvent.setOnClickListener(v->capitalEventDialog(r));add(content,addEvent,8);
+                Button reserve=button("Изменить резерв",false);reserve.setOnClickListener(v->capitalReserveDialog(r));add(content,reserve,8);
+                JSONArray events=r.optJSONArray("recent_events");
+                if(events!=null)for(int i=events.length()-1;i>=0;i--){JSONObject e=events.optJSONObject(i);if(e==null)continue;String kind=e.optString("type");for(int k=0;k<CAPITAL_TYPES.length;k++)if(CAPITAL_TYPES[k].equals(kind)){kind=CAPITAL_LABELS[k];break;}card(kind+" · "+e.optString("symbol",""),capitalRub(e,"amount_kop"),e.optString("date"));}
+                JSONObject last=r.optJSONObject("last_event");
+                if(last!=null){Button undo=button("Отменить последнюю ошибочную запись",false);undo.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Отмена записи").setMessage("Удалить только последнюю запись журнала? Реальная сделка у брокера не отменяется.").setNegativeButton("Нет",null).setPositiveButton("Удалить",(dialog,w)->{try{JSONObject p=new JSONObject();p.put("action","undo_last");p.put("revision",r.getLong("revision"));p.put("event_id",last.getString("event_id"));capitalSubmit(r,p);}catch(Exception ex){capitalError("Некорректная запись.");}}).show());add(content,undo,8);}
+            });
+        }).start();
+    }
+    private void capitalError(String message) {
+        if(dashboardVisible&&!isFinishing())new AlertDialog.Builder(this).setTitle("Капитал").setMessage(message).setPositiveButton("ОК",null).show();
+    }
+    private void capitalSubmit(JSONObject current,JSONObject payload) {
+        if(!dashboardVisible||!"capital".equals(activeTab))return;
+        content.removeAllViews();title("Капитал","Запись на сервере…");
+        final int generation=++capitalGeneration;
+        new Thread(()->{
+            String msg;
+            try{
+                String body="csrf="+URLEncoder.encode(current.getString("csrf"),"UTF-8")+"&payload="+URLEncoder.encode(payload.toString(),"UTF-8");
+                JSONObject result=new JSONObject(request("POST","capital_sync_rc60.php",body));
+                if(result.optBoolean("ok"))msg="Запись подтверждена сервером.";
+                else {String error=result.optString("error","unknown");msg="Запись отклонена: "+error+". Проверь данные; журнал будет перечитан.";}
+            }catch(Exception e){msg="Результат не подтверждён. Не повторяй запись вслепую: сначала проверь обновлённый журнал.";}
+            final String resultMessage=msg;
+            runOnUiThread(()->{if(!dashboardVisible||!"capital".equals(activeTab)||generation!=capitalGeneration||isFinishing())return;setTab("capital");capitalError(resultMessage);});
+        }).start();
+    }
+    private void capitalEventDialog(JSONObject current) {
+        LinearLayout form=vertical();form.setPadding(dp(18),dp(10),dp(18),dp(12));
+        android.widget.Spinner type=new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,CAPITAL_LABELS);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);type.setAdapter(adapter);add(form,type,12);
+        EditText date=capitalField(form,"Дата (ГГГГ-ММ-ДД)",current.optString("as_of"),InputType.TYPE_CLASS_DATETIME|InputType.TYPE_DATETIME_VARIATION_DATE);
+        EditText symbol=capitalField(form,"Тикер / ISIN (для ценных бумаг)","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        EditText quantity=capitalField(form,"Количество бумаг (для покупки, продажи, погашения)","",InputType.TYPE_CLASS_NUMBER);
+        EditText amount=capitalField(form,"Сумма всей операции, ₽","",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText fee=capitalField(form,"Комиссия, ₽","0",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText tax=capitalField(form,"Удержанный налог, ₽","0",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        add(form,text("Для уже чистой выплаты не указывай удержания повторно.",13,MUTED,false),6);
+        form.setBackgroundColor(PANEL);ScrollView sc=new ScrollView(this);sc.addView(form);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Фактическая операция").setView(sc).setNegativeButton("Отмена",null).setPositiveButton("Записать",null).create();
+        d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
+            try{
+                int index=type.getSelectedItemPosition();String kind=CAPITAL_TYPES[index];
+                JSONObject e=new JSONObject();e.put("event_id","E"+java.util.UUID.randomUUID().toString().replace("-",""));e.put("type",kind);e.put("date",date.getText().toString().trim());
+                e.put("amount_kop",capitalKop(amount));e.put("fee_kop",capitalKop(fee));e.put("tax_kop",capitalKop(tax));
+                if(java.util.Arrays.asList("buy","sell","coupon","dividend","principal","redemption").contains(kind))e.put("symbol",symbol.getText().toString().trim().toUpperCase(Locale.ROOT));
+                if(java.util.Arrays.asList("buy","sell","redemption").contains(kind))e.put("quantity",Integer.parseInt(quantity.getText().toString().trim()));
+                JSONObject p=new JSONObject();p.put("action","append");p.put("revision",current.getLong("revision"));p.put("event",e);d.dismiss();capitalSubmit(current,p);
+            }catch(Exception ex){capitalError("Проверь дату, количество и денежные поля.");}
+        }));d.show();
+    }
+    private void capitalReserveDialog(JSONObject current) {
+        LinearLayout form=vertical();form.setPadding(dp(18),dp(10),dp(18),dp(12));form.setBackgroundColor(PANEL);
+        EditText value=capitalField(form,"Резерв, ₽","",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Резерв свободных денег").setView(form).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();
+        d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{try{JSONObject p=new JSONObject();p.put("action","reserve");p.put("revision",current.getLong("revision"));p.put("reserve_kop",capitalKop(value));d.dismiss();capitalSubmit(current,p);}catch(Exception ex){capitalError("Проверь сумму резерва.");}}));d.show();
+    }
+
     private void showHome() {
         title("Рынок под наблюдением","Последние сохранённые котировки. Без торговых советов.");
         JSONObject stats=summary==null?null:summary.optJSONObject("stats");
