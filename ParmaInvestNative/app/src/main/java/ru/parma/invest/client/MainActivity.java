@@ -69,11 +69,11 @@ public class MainActivity extends Activity {
         (prefs,key)->{ if("receipt_nonce".equals(key)) runOnUiThread(this::sendPendingReceipt); };
 
     private JSONObject receiptRequest(String action,String nonce) throws Exception {
-        JSONObject boot=new JSONObject(request("GET","fcm_device_rc.php",null));
+        JSONObject boot=new JSONObject(request("GET","fcm_device.php",null));
         String csrf=boot.getString("csrf");
         String body="csrf="+URLEncoder.encode(csrf,"UTF-8")+"&action="+action+"&device_id="+rcPushDeviceId();
         if(!nonce.isEmpty()) body+="&challenge="+URLEncoder.encode(nonce,"UTF-8");
-        return new JSONObject(request("POST","fcm_device_rc.php",body));
+        return new JSONObject(request("POST","fcm_device.php",body));
     }
     private void sendPendingReceipt() {
         android.content.SharedPreferences prefs=getSharedPreferences(RECEIPT_PREFS,MODE_PRIVATE);
@@ -136,7 +136,7 @@ public class MainActivity extends Activity {
         new Thread(()->{
             String error=null;
             try {
-                JSONObject bootstrap=new JSONObject(request("GET","fcm_device_rc.php",null));
+                JSONObject bootstrap=new JSONObject(request("GET","fcm_device.php",null));
                 if(!bootstrap.optBoolean("ok"))throw new Exception("Не авторизован на сервере.");
                 String csrf=bootstrap.optString("csrf","");
                 if(csrf.length()<20)throw new Exception("Нет CSRF-токена.");
@@ -144,7 +144,7 @@ public class MainActivity extends Activity {
                     +"&action="+(enable?"register":"unregister")
                     +"&device_id="+URLEncoder.encode(rcPushDeviceId(),"UTF-8");
                 if(enable)data+="&device_token="+URLEncoder.encode(token,"UTF-8");
-                JSONObject receipt=new JSONObject(request("POST","fcm_device_rc.php",data));
+                JSONObject receipt=new JSONObject(request("POST","fcm_device.php",data));
                 if(!receipt.optBoolean("ok")||
                     (enable&&!receipt.optBoolean("registered")))
                     throw new Exception("Сервер не подтвердил регистрацию.");
@@ -548,7 +548,7 @@ public class MainActivity extends Activity {
         final int generation=++capitalGeneration;
         new Thread(()->{
             JSONObject response=null;
-            try {response=new JSONObject(request("GET","capital_sync_rc60.php",null));}catch(Exception ignored){}
+            try {response=new JSONObject(request("GET","capital_sync.php",null));}catch(Exception ignored){}
             final JSONObject r=response;
             runOnUiThread(()->{
                 if(!dashboardVisible||!"capital".equals(activeTab)||generation!=capitalGeneration||isFinishing())return;
@@ -586,7 +586,7 @@ public class MainActivity extends Activity {
             String msg;
             try{
                 String body="csrf="+URLEncoder.encode(current.getString("csrf"),"UTF-8")+"&payload="+URLEncoder.encode(payload.toString(),"UTF-8");
-                JSONObject result=new JSONObject(request("POST","capital_sync_rc60.php",body));
+                JSONObject result=new JSONObject(request("POST","capital_sync.php",body));
                 if(result.optBoolean("ok"))msg="Запись подтверждена сервером.";
                 else {String error=result.optString("error","unknown");msg="Запись отклонена: "+error+". Проверь данные; журнал будет перечитан.";}
             }catch(Exception e){msg="Результат не подтверждён. Не повторяй запись вслепую: сначала проверь обновлённый журнал.";}
