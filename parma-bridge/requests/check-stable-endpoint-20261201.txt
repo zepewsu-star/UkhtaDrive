@@ -1,0 +1,1 @@
+Read-only health check after FTP and Cron migration. No operations or personal data.
