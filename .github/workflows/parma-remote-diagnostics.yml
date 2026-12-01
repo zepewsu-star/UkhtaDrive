@@ -17,7 +17,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          HTTP=$(curl --silent --show-error --location --max-time 20 --connect-timeout 10 --retry 0 --output /tmp/parma-health.json --write-out '%{http_code}' 'https://invest.snt-parma.ru/panel/bridge_health_v79.php')
+          HTTP=$(curl --silent --show-error --proto '=https' --max-time 20 --connect-timeout 10 --retry 0 --output /tmp/parma-health.json --write-out '%{http_code}' 'https://invest.snt-parma.ru/panel/bridge_health.php')
           RC=$?
           mkdir -p parma-bridge/results
           if [ "$RC" -eq 0 ] && [ "$HTTP" = "200" ] && jq -e '.schema == "parma-bridge-v79"' /tmp/parma-health.json >/dev/null 2>&1; then
