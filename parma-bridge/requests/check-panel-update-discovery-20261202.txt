@@ -1,0 +1,1 @@
+Read-only post-update verification of manager heartbeat, installed discovery and research recovery status. No personal data or operations.
