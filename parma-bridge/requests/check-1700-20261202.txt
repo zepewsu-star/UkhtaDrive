@@ -1,0 +1,1 @@
+Read-only scheduled progress check: paper allocation probe, observation health, learning evidence, archive recovery and cron. No personal data or operations.
