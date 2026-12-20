@@ -45,6 +45,7 @@ public final class ParmaMessagingService extends FirebaseMessagingService {
         String text = diagnosticData ? data.get("body") : "Тестовый PUSH получен из Firebase Console.";
         if (text == null || text.trim().isEmpty()) text = "Тест связи с сервером PARMA INVEST.";
         if (text.length() > 180) text = text.substring(0, 180);
-        ParmaNotifications.post(this, "PARMA INVEST — диагностика", text);
+        ParmaNotifications.post(this, "Парма Инвест", text);
     }
 }
+

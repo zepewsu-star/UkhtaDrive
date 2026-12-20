@@ -38,13 +38,17 @@ final class ParmaNotifications {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return false;
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL, "PARMA INVEST — диагностика",
+            NotificationChannel channel = new NotificationChannel(CHANNEL, "Парма Инвест",
                 NotificationManager.IMPORTANCE_DEFAULT);
             channel.setDescription("Проверка уведомлений; не является инвестиционной рекомендацией.");
             manager.createNotificationChannel(channel);
         }
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ?
             new Notification.Builder(context, CHANNEL) : new Notification.Builder(context);
+        android.content.Intent open=new android.content.Intent(context,MainActivity.class)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        builder.setContentIntent(android.app.PendingIntent.getActivity(context,12,open,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE));
         builder.setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle(title)
             .setContentText(body)
@@ -53,3 +57,4 @@ final class ParmaNotifications {
         return true;
     }
 }
+
